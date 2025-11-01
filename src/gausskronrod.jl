@@ -91,7 +91,8 @@ function eigpolyrat(b::AbstractVector{<:Real},z::Number,m::Integer=length(b)+1)
         b2 = b[i-1]^2
         d = z * d1 - b2 * d2
         dderiv = d1 + z * d1deriv - b2 * d2deriv
-        if iszero(dderiv)
+        dderiv, b2, d, d1, d1deriv, d2, d2deriv
+        if issubnormal(abs2(dderiv)) # guard against underflow and NaN
             d2, d1 = d1, d
             d2deriv, d1deriv = d1deriv, dderiv
         else # rescale to suppress under/overflow
@@ -114,7 +115,7 @@ function eigpolyrat(H::SymTridiagonal{<:Real},z::Number)
         a = z - H.dv[i]
         d = a * d1 - b2 * d2
         dderiv = d1 + a * d1deriv - b2 * d2deriv
-        if iszero(dderiv)
+        if issubnormal(abs2(dderiv)) # guard against underflow and NaN
             d2, d1 = d1, d
             d2deriv, d1deriv = d1deriv, dderiv
         else # rescale to suppress under/overflow
@@ -125,16 +126,16 @@ function eigpolyrat(H::SymTridiagonal{<:Real},z::Number)
     end
     return d1 / d1deriv
 end
-
+using GenericLinearAlgebra
 # compute the n smallest eigenvalues of the symmetric tridiagonal matrix H
 # (defined from b as in eigpoly) using a Newton iteration
 # on det(H - lambda I).  Unlike eig, handles BigFloat.
 function eignewt(H::AbstractSymTri{T}, n::Integer) where {T<:Real}
     # get initial guess from eig on Float64 matrix
-    lambda0 = eigvals(SymTridiagonal{Float64}(H), 1:n)
+    lambda0 = eigvals((SymTridiagonal{T}(H)))[1:n] # GenericLinearAlgebra
     lambda = Vector{float(T)}(lambda0)
     for i = 1:n
-        for k = 1:1000
+        for k = 1:10
             δλ = eigpolyrat(H,lambda[i])
             if isfinite(δλ)
                 lambda[i] -= δλ
@@ -334,7 +335,7 @@ else
 end
 ```
 """
-function kronrod(::Type{T}, n::Integer) where T<:AbstractFloat
+function kronrod(::Type{T}, n::Integer) where T<:Number
     n < 1 && throw(ArgumentError("Kronrod rules require positive order"))
 
     o = one(T)
@@ -482,7 +483,7 @@ function normalize2!(s, t, maxabs, n)
 end
 
 # return the Kronrod–Jacobi matrix
-function _kronrodjacobi(J::AbstractSymTri{<:Real}, b::AbstractVector{T}, n::Int) where {T<:AbstractFloat}
+function _kronrodjacobi(J::AbstractSymTri{<:Real}, b::AbstractVector{T}, n::Int) where {T<:Number}
     # these are checked above:
     # size(J,1) > div(3n+1,2) || throw(ArgumentError("J size must be > $(div(3n+1,2)) for n=$n"))
     # length(b) == 2n || throw(DimensionMismatch())
@@ -546,7 +547,7 @@ function _kronrodjacobi(J::AbstractSymTri{<:Real}, b::AbstractVector{T}, n::Int)
 end
 
 # return the Kronrod weights and rule.  unitintegral should be the integral of the weight function
-function _kronrod(J::AbstractSymTri{<:Real}, b::AbstractVector{T}, n::Int, unitintegral::Real=1) where {T<:AbstractFloat}
+function _kronrod(J::AbstractSymTri{<:Real}, b::AbstractVector{T}, n::Int, unitintegral::Real=1) where {T<:Number}
     # the Jacobi–Kronrod matrix:
     KJ = _kronrodjacobi(J, b, n)
 

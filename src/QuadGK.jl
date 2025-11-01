@@ -33,6 +33,9 @@ export quadgk, quadgk!,
 using DataStructures, LinearAlgebra
 import Base.Order.Reverse
 
+using ForwardDiff: Dual, value
+Base.issubnormal(x::Dual) = issubnormal(value(x))
+
 # an in-place integrand function f!(result, x) and
 # temporary mutable data (e.g. arrays) of type R for evalrule
 struct InplaceIntegrand{F,R,RI}
